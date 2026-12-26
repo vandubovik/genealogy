@@ -52,10 +52,7 @@ button{
 }
 button:hover{background:var(--head)}
 
-/* Заголовки секций (НАРБ, НИАБ, категории) */
-h2{font-size:16px;margin:24px 0 10px}
-
-/* Карточка вокруг каждой таблицы секции */
+/* Карточка вокруг таблицы */
 .table-wrap{
   overflow:auto;
   background:#fff;
@@ -80,34 +77,39 @@ table.cases th,table.cases td{
   overflow-wrap:anywhere;
   word-break:break-word;
 }
-table.cases > thead > tr > th:nth-child(-n+4){width:62px}
 table.cases > thead > tr > th{
   position:sticky;
   top:0;
-  z-index:1;
+  z-index:2;
   background:var(--head);
   white-space:nowrap;
   font-weight:600;
 }
+table.cases > thead > tr > th:nth-child(1){width:170px}
+table.cases > thead > tr > th:nth-child(3){width:110px}
+table.cases > thead > tr > th:nth-child(4){width:230px}
+table.cases td.shifr{white-space:nowrap}
 table.cases tbody tr:last-child td{border-bottom:none}
 
-/* Раскрываемые дела — жирным; без деталей — серым */
-tr.section td{background:var(--head);font-weight:bold}
-tr.has td{font-weight:bold;color:#1a202c}
-tr.has td.note{font-weight:normal;color:#5a6472}
-tr.nodata td{color:#5a6472}
-tr.clickable{cursor:pointer}
-tr.clickable td{transition:background .1s}
-tr.clickable:hover td{background:#eef4fb}
+/* Строка дела: раскрываемая / без содержимого */
+tr.case td{transition:background .1s}
+tr.case.has{cursor:pointer;font-weight:700;color:#1a202c}
+tr.case.nodata{color:#5a6472}
+tr.case.has:hover td{background:#eef4fb}
+tr.case.has>td:nth-child(2)::before{content:'▸ ';color:#8a94a3;font-weight:400}
+tr.case.has.open>td:nth-child(2)::before{content:'▾ ';color:var(--accent)}
+tr.case.has>td:nth-child(4){font-weight:400;color:#5a6472}
 
-/* Строка раскрытой вложенной таблицы */
+/* Строка раскрытого содержимого */
 tr.dets td{
   background:#fff;
   padding:10px 14px;
   border-top:1px solid var(--border);
 }
 
-/* Вложенная таблица */
+/* Вложенная таблица записей */
+.section + .section{margin-top:14px}
+.subhead{font-weight:700;margin:0 0 6px;color:#1a202c}
 table.data{
   border-collapse:separate;
   border-spacing:0;
@@ -134,10 +136,17 @@ table.data th{
 table.data tbody tr:last-child td{border-bottom:1px solid var(--border)}
 
 /* Индикаторы сортировки: ↕ — не сортировали, ▲ / ▼ — направление */
-table.data th.sorth::after{content:' ↕';opacity:.4;font-size:11px;margin-left:3px}
-table.data th.sorth.asc::after{content:' ▲';opacity:1;color:var(--accent)}
-table.data th.sorth.desc::after{content:' ▼';opacity:1;color:var(--accent)}
+th.sorth{cursor:pointer;user-select:none}
+th.sorth::after{content:' ↕';opacity:.4;font-size:11px;margin-left:3px}
+th.sorth.asc::after{content:' ▲';opacity:1;color:var(--accent)}
+th.sorth.desc::after{content:' ▼';opacity:1;color:var(--accent)}
 
-/* Примечание и пустые состояния */
+/* Текстовое содержимое дела */
+.text{font-size:14px;line-height:1.5}
+.text .line{white-space:pre-wrap;margin:2px 0}
+.text .line.head{font-weight:700;margin-top:8px}
+
+/* Примечание, статистика, пустые состояния */
 .note{color:#5a6472;font-size:13px}
+#stats{margin-left:auto}
 .empty{color:#aab2bd;text-align:center;padding:40px}

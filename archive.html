@@ -1,122 +1,250 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Список дел</title><link rel="stylesheet" href="archive/style.css?v=8"></head><body>
+<title>Список дел</title><link rel="stylesheet" href="archive/style.css?v=11"></head><body>
 <h1>Список дел</h1>
 <div class="toolbar">
-<input type="search" id="q" placeholder="Поиск по всем делам…">
+<input type="search" id="q" placeholder="Поиск по делам и записям…">
 <button id="expand">Раскрыть все</button><button id="collapse">Свернуть все</button><button id="unsort">Сбросить сортировку</button>
+<span id="stats" class="note"></span>
 </div>
-<div id="app"><p class="empty">Загрузка data.json… (если не загрузилось — запустите из этой папки: python -m http.server 8000 и откройте http://localhost:8000/archive.html)</p></div>
+<div id="app"><p class="empty">Загрузка data.json… (если не загрузилось — запустите из папки genealogy: python -m http.server 8000 и откройте http://localhost:8000/archive.html)</p></div>
 <script>
-fetch('archive/data.json').then(r=>r.json()).then(render).catch(e=>{
+fetch('archive/data.json').then(r=>r.json()).then(d=>render(d.cases||[])).catch(e=>{
   document.getElementById('app').innerHTML='<p class="empty">Не удалось загрузить data.json. Откройте страницу через локальный сервер: python -m http.server 8000 → http://localhost:8000/archive.html</p>';
 });
-function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-function nestedTable(rows, cols){
-  if(!rows.length) return '';
-  let head='';
-  let bodyRows=rows;
-  if(cols && cols.length){head='<tr>'+cols.map((c,i)=>`<th data-i="${i}" class="sorth">${esc(c)}</th>`).join('')+'</tr>';}
-  // колонка «лист»: пустые значения берут предыдущее; подряд идущие одинаковые — показываем один раз
-  const width=Math.max((cols||[]).length,...bodyRows.map(r=>r.length),0);
-  const body=bodyRows.map((r,idx)=>{const rr=[...r];while(rr.length<width)rr.push('');return `<tr data-o="${idx}">`+rr.map(c=>`<td>${esc(c)}</td>`).join('')+'</tr>';}).join('');
-  return `<table class="data sortable"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+
+function esc(s){
+  return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-function caseRow(c){
-  const tds=`<td>${esc(c.archive)}</td><td>${esc(c.f)}</td><td>${esc(c.o)}</td><td>${esc(c.d)}</td><td>${esc(c.title)}</td><td class="note">${esc(c.note)}</td>`;
-  const rowsText=c.rows.map(r=>r.join(' ')).join(' ');
-  const search=esc((c.archive+c.f+c.o+c.d+c.title+c.note+rowsText).toLowerCase());
-  if(!c.rows.length) return `<tr data-search="${search}" class="nodata">${tds}</tr>`;
-  return `<tr data-search="${search}" class="clickable has" data-open="">${tds}</tr><tr class="dets" data-search="${search}" style="display:none"><td colspan="6">${nestedTable(c.rows,c.cols)}</td></tr>`;
+
+function toKey(s){
+  s=String(s||'').trim();
+  let m=s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  if(m) return new Date(+m[3],+m[2]-1,+m[1]).getTime();
+  m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m) return new Date(+m[1],+m[2]-1,+m[3]).getTime();
+  return null;
 }
-function render(data){
-  let h='';
-  for(const sec of Object.keys(data)){
-    h+=`<h2>${sec}</h2><div class="table-wrap"><table class="cases"><thead><tr><th>Архив</th><th>Фонд</th><th>Опись</th><th>Дело</th><th>Название дела</th><th>Примечание</th></tr></thead><tbody>`;
-    for(const c of data[sec]){
-      if(c.section){h+=`<tr data-search="${esc((c.title+c.note).toLowerCase())}" class="section"><td colspan="6">${esc(c.title)}</td></tr>`;continue;}
-      h+=caseRow(c);
-    }
-    h+='</tbody></table></div>';
+
+function cmpText(a,b){
+  const da=toKey(a), db=toKey(b);
+  if(da!==null && db!==null) return da-db;
+  const numRe=/^[\d\s.,+-]+$/;
+  if(a!=='' && b!=='' && numRe.test(a) && numRe.test(b)){
+    const na=parseFloat(a.replace(',','.')), nb=parseFloat(b.replace(',','.'));
+    if(!isNaN(na) && !isNaN(nb)) return na-nb;
   }
+  return String(a).localeCompare(String(b),'ru',{numeric:true,sensitivity:'base'});
+}
+
+/* подсветка q в уже экранированном тексте */
+function hl(raw, q){
+  raw=String(raw==null?'':raw);
+  if(!q) return esc(raw);
+  const low=raw.toLowerCase(), ql=q.toLowerCase();
+  let out='', pos=0, i;
+  while((i=low.indexOf(ql,pos))!==-1){
+    out+=esc(raw.slice(pos,i))+'<b class="hl">'+esc(raw.slice(i,i+ql.length))+'</b>';
+    pos=i+ql.length;
+  }
+  out+=esc(raw.slice(pos));
+  return out;
+}
+
+function contentText(c){
+  if(!c) return '';
+  if(c.type==='text') return (c.lines||[]).map(l=>l.text).join(' ');
+  if(c.type==='table'){
+    let parts=[];
+    (c.sections||[]).forEach(s=>{
+      if(s.sub) parts.push(s.sub);
+      (s.rows||[]).forEach(r=>parts.push(r.join(' ')));
+    });
+    return parts.join(' ');
+  }
+  return '';
+}
+
+function contentHTML(c){
+  if(!c) return '';
+  if(c.type==='text'){
+    return '<div class="text">'+(c.lines||[]).map(l=>
+      `<div class="line${l.head?' head':''}" data-v="${esc(l.text)}">${esc(l.text)}</div>`).join('')+'</div>';
+  }
+  if(c.type==='table'){
+    const cols=c.cols||[];
+    return (c.sections||[]).map(s=>{
+      const sub=s.sub?`<div class="subhead" data-v="${esc(s.sub)}">${esc(s.sub)}</div>`:'';
+      const head='<tr>'+cols.map((col,i)=>`<th data-i="${i}" class="sorth" data-v="${esc(col)}">${esc(col)}</th>`).join('')+'</tr>';
+      const body=(s.rows||[]).map((r,idx)=>{
+        const cells=cols.map((_,i)=>r[i]!=null?r[i]:'');
+        const txt=cells.join(' ').toLowerCase();
+        return `<tr data-o="${idx}" data-text="${esc(txt)}">`+cells.map(v=>`<td data-v="${esc(v)}">${esc(v)}</td>`).join('')+'</tr>';
+      }).join('');
+      const secTxt=((s.sub||'')+' '+(s.rows||[]).map(r=>r.join(' ')).join(' ')).toLowerCase();
+      return `<div class="section" data-sub="${esc((s.sub||'').toLowerCase())}" data-text="${esc(secTxt)}">${sub}<table class="data sortable"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+    }).join('');
+  }
+  return '';
+}
+
+function shifrOf(c){
+  const a=(c.archive==null?'':String(c.archive)).trim();
+  const num=[c.fund,c.opis,c.delo].map(v=>v==null?'':String(v).trim()).filter(v=>v!=='');
+  return [a,num.join('-')].filter(v=>v!=='').join(' ');
+}
+
+function render(cases){
+  const cols=['Шифр','Название дела','Дата заказа','Примечание'];
+  let h='<div class="table-wrap"><table class="cases" id="cases"><thead><tr>'+
+    cols.map((t,i)=>i===0?`<th data-c="0" class="sorth" title="Сортировать по полному шифру">${t}</th>`:`<th>${t}</th>`).join('')+'</tr></thead><tbody>';
+  cases.forEach((c,idx)=>{
+    const vals=[shifrOf(c),c.title,c.ordered,c.note].map(v=>v==null?'':String(v));
+    const self=vals.join(' ').toLowerCase();
+    const cont=contentText(c.content).toLowerCase();
+    const has=!!c.content;
+    h+=`<tr class="case ${has?'has':'nodata'}" data-o="${idx}" data-open="" data-self="${esc(self)}" data-content="${esc(cont)}">`+
+       vals.map((v,i)=>`<td data-v="${esc(v)}"${i===0?' class="shifr"':''}>${esc(v)}</td>`).join('')+'</tr>';
+    if(has) h+=`<tr class="dets" style="display:none"><td colspan="4">${contentHTML(c.content)}</td></tr>`;
+  });
+  h+='</tbody></table></div>';
   document.getElementById('app').innerHTML=h;
-  document.querySelectorAll('tr.clickable').forEach(tr=>{
-    tr.addEventListener('click',()=>{
-      const d=tr.nextElementSibling;
+  bind();
+  refresh();
+}
+
+function qState(){return document.getElementById('q').value.toLowerCase().trim();}
+
+function refresh(){
+  const q=qState();
+  /* подсветка */
+  document.querySelectorAll('#app [data-v]').forEach(el=>{
+    el.innerHTML=hl(el.dataset.v||'', q);
+  });
+  /* дела и их содержимое */
+  let shown=0;
+  const all=[...document.querySelectorAll('#cases tbody tr.case')];
+  all.forEach(tr=>{
+    const dets=(tr.nextElementSibling && tr.nextElementSibling.classList.contains('dets'))?tr.nextElementSibling:null;
+    const self=tr.dataset.self||'', cont=tr.dataset.content||'';
+    const show=!q || (self+' '+cont).includes(q);
+    tr.style.display=show?'':'none';
+    if(show) shown++;
+    if(dets){
       const open=tr.dataset.open==='1';
-      tr.dataset.open=open?'':'1';
-      tr.classList.toggle('open',!open);
-      d.style.display=open?'none':'';
-    });
+      tr.classList.toggle('open', show && open);
+      dets.style.display=(show && open)?'':'none';
+    }
   });
-  function applySearch(){
-    const q=document.getElementById('q').value.toLowerCase().trim();
-    document.querySelectorAll('tr[data-search]').forEach(tr=>{
-      const show=!q||tr.dataset.search.includes(q);
-      if(tr.classList.contains('dets')){
-        const caseRow=tr.previousElementSibling;
-        tr.style.display=(show && caseRow.style.display!=='none') ? (q? '' : (caseRow.dataset.open==='1'?'':'none')) : 'none';
-      } else tr.style.display=show?'':'none';
+  /* фильтр строк внутри таблиц */
+  document.querySelectorAll('#app .section').forEach(sec=>{
+    const subMatch=q && (sec.dataset.sub||'').includes(q);
+    let any=false;
+    sec.querySelectorAll('table.data tbody tr').forEach(r=>{
+      const vis=!q || subMatch || (r.dataset.text||'').includes(q);
+      r.style.display=vis?'':'none';
+      if(vis) any=true;
     });
-    document.querySelectorAll('table.data tbody tr').forEach(tr=>{
-      tr.style.display=(!q||tr.innerText.toLowerCase().includes(q))?'':'none';
-    });
-    document.querySelectorAll('table.cases td, table.data td').forEach(td=>{
-      if(td.querySelector('table'))return;
-      if(td.dataset.orig===undefined) td.dataset.orig=td.innerHTML;
-      if(!q){td.innerHTML=td.dataset.orig;return;}
-      const re=new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'giu');
-      td.innerHTML=td.dataset.orig.replace(re,'<b class="hl">$&</b>');
-    });
-    document.querySelectorAll('tr.dets').forEach(d=>{
-      if(q && d.style.display!=='none'){
-        const any=[...d.querySelectorAll('table.data tbody tr')].some(tr=>tr.style.display!=='none');
-        if(!any) d.style.display='none';
-      }
-    });
-    document.querySelectorAll('table.cases').forEach(t=>{
-      const vis=[...t.querySelectorAll('tr[data-search]')].some(tr=>tr.style.display!=='none');
-      t.style.display=(!q||vis)?'':'none';
-    });
-    document.querySelectorAll('h2').forEach(h=>{
-      const t=h.nextElementSibling;
-      h.style.display=(!q||t.style.display!=='none')?'':'none';
-    });
-  }
-  document.querySelectorAll('#q')[0].addEventListener('input',applySearch);
-  document.getElementById('expand').onclick=()=>{document.querySelectorAll('tr.dets').forEach(d=>d.style.display='');document.querySelectorAll('tr.clickable').forEach(t=>{t.classList.add('open');t.dataset.open='1';});applySearch();};
-  document.getElementById('collapse').onclick=()=>{document.querySelectorAll('tr.dets').forEach(d=>d.style.display='none');document.querySelectorAll('tr.clickable').forEach(t=>{t.classList.remove('open');t.dataset.open='';});applySearch();};
-  function toKey(s){
-    let m=s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/); if(m) return new Date(+m[3],+m[2]-1,+m[1]).getTime();
-    m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if(m) return new Date(+m[1],+m[2]-1,+m[3]).getTime();
-    return null;
-  }
-  document.querySelectorAll('table.sortable').forEach(t=>{
-    t.querySelectorAll('th[data-i]').forEach(th=>{
-      th.addEventListener('click',()=>{
-        const i=+th.dataset.i, tb=t.querySelector('tbody'), rows=[...tb.rows];
-        const vals=rows.map(r=>r.cells[i]?r.cells[i].innerText.trim():'').filter(v=>v);
-        const mode=vals.every(v=>toKey(v)!==null)?'date':(vals.every(v=>/^[\d.,\-+\s]+$/.test(v))?'num':'str');
-        const same=(t.dataset.dirKey===String(i));
-        const dir=(same&&t.dataset.dir==='asc')?-1:1;
-        rows.sort((a,b)=>{
-          const x=a.cells[i]?a.cells[i].innerText.trim():'', y=b.cells[i]?b.cells[i].innerText.trim():'';
-          if(mode==='date') return ((toKey(x)||0)-(toKey(y)||0))*dir;
-          if(mode==='num') return ((parseFloat(x.replace(',','.'))||0)-(parseFloat(y.replace(',','.'))||0))*dir;
-          return dir*x.localeCompare(y,'ru');
-        });
-        t.dataset.dir=(dir===1)?'asc':'desc';t.dataset.dirKey=String(i);
-        t.querySelectorAll('th.sorth').forEach(h=>h.classList.remove('asc','desc'));
-        th.classList.add(t.dataset.dir);
-        rows.forEach(r=>tb.appendChild(r));
-      });
-    });
+    sec.style.display=(!q || any)?'':'none';
   });
-  document.getElementById('unsort').onclick=()=>document.querySelectorAll('table.sortable').forEach(t=>{
+  const st=document.getElementById('stats');
+  if(st){
+    if(q) st.textContent='Показано дел: '+shown+' из '+all.length;
+    else st.textContent='Дел: '+all.length;
+  }
+}
+
+function sortMain(th){
+  const table=document.getElementById('cases'); const tb=table.querySelector('tbody');
+  const i=+th.dataset.c;
+  const groups=[...tb.querySelectorAll('tr.case')].map(tr=>({
+    tr, dets:(tr.nextElementSibling && tr.nextElementSibling.classList.contains('dets'))?tr.nextElementSibling:null
+  }));
+  const same=(table.dataset.dirKey===String(i));
+  const dir=(same && table.dataset.dir==='asc')?-1:1;
+  groups.sort((a,b)=>{
+    const x=a.tr.cells[i].dataset.v||'', y=b.tr.cells[i].dataset.v||'';
+    if(x===''&&y==='') return 0;
+    if(x==='') return 1;
+    if(y==='') return -1;
+    return dir*cmpText(x,y);
+  });
+  groups.forEach(g=>{tb.appendChild(g.tr); if(g.dets) tb.appendChild(g.dets);});
+  table.dataset.dir=(dir===1)?'asc':'desc'; table.dataset.dirKey=String(i);
+  table.querySelectorAll('thead th').forEach(t=>t.classList.remove('asc','desc'));
+  th.classList.add(table.dataset.dir);
+}
+
+function sortNested(th){
+  const table=th.closest('table.data'); const tb=table.querySelector('tbody');
+  const i=+th.dataset.i; const rows=[...tb.rows];
+  const same=(table.dataset.dirKey===String(i));
+  const dir=(same && table.dataset.dir==='asc')?-1:1;
+  rows.sort((a,b)=>{
+    const x=(a.cells[i]&&a.cells[i].dataset.v)||'', y=(b.cells[i]&&b.cells[i].dataset.v)||'';
+    if(x===''&&y==='') return 0;
+    if(x==='') return 1;
+    if(y==='') return -1;
+    return dir*cmpText(x,y);
+  });
+  rows.forEach(r=>tb.appendChild(r));
+  table.dataset.dir=(dir===1)?'asc':'desc'; table.dataset.dirKey=String(i);
+  table.querySelectorAll('thead th').forEach(t=>t.classList.remove('asc','desc'));
+  th.classList.add(table.dataset.dir);
+}
+
+function resetSorts(){
+  const table=document.getElementById('cases');
+  if(table){
+    const tb=table.querySelector('tbody');
+    const groups=[...tb.querySelectorAll('tr.case')].map(tr=>({
+      tr, o:+tr.dataset.o||0,
+      dets:(tr.nextElementSibling && tr.nextElementSibling.classList.contains('dets'))?tr.nextElementSibling:null
+    }));
+    groups.sort((a,b)=>a.o-b.o);
+    groups.forEach(g=>{tb.appendChild(g.tr); if(g.dets) tb.appendChild(g.dets);});
+    delete table.dataset.dir; delete table.dataset.dirKey;
+    table.querySelectorAll('thead th').forEach(t=>t.classList.remove('asc','desc'));
+  }
+  document.querySelectorAll('table.data.sortable').forEach(t=>{
     const tb=t.querySelector('tbody');
     [...tb.rows].sort((a,b)=>(+a.dataset.o||0)-(+b.dataset.o||0)).forEach(r=>tb.appendChild(r));
-    delete t.dataset.dir;delete t.dataset.dirKey;
-    t.querySelectorAll('th.sorth').forEach(h=>h.classList.remove('asc','desc'));
+    delete t.dataset.dir; delete t.dataset.dirKey;
+    t.querySelectorAll('thead th').forEach(x=>x.classList.remove('asc','desc'));
   });
+}
+
+function bind(){
+  const app=document.getElementById('app');
+  app.addEventListener('click',e=>{
+    const nth=e.target.closest('th.sorth');
+    if(nth && nth.closest('table.data')){ sortNested(nth); return; }
+    const mth=e.target.closest('#cases thead th.sorth');
+    if(mth){ sortMain(mth); return; }
+    const tr=e.target.closest('tr.case');
+    if(tr && tr.classList.contains('has')){
+      tr.dataset.open=(tr.dataset.open==='1')?'':'1';
+      refresh();
+    }
+  });
+  document.getElementById('q').addEventListener('input',()=>{
+    const q=qState();
+    if(q){
+      document.querySelectorAll('#cases tbody tr.case').forEach(tr=>{
+        const self=tr.dataset.self||'', cont=tr.dataset.content||'';
+        if(cont.includes(q) && !self.includes(q)) tr.dataset.open='1';
+      });
+    }
+    refresh();
+  });
+  document.getElementById('expand').onclick=()=>{
+    document.querySelectorAll('#cases tbody tr.case.has').forEach(t=>t.dataset.open='1');
+    refresh();
+  };
+  document.getElementById('collapse').onclick=()=>{
+    document.querySelectorAll('#cases tbody tr.case').forEach(t=>t.dataset.open='');
+    refresh();
+  };
+  document.getElementById('unsort').onclick=resetSorts;
 }
 </script></body></html>
