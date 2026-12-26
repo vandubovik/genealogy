@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Список дел</title><link rel="stylesheet" href="archive/style.css?v=11"></head><body>
+<title>Список дел</title><link rel="stylesheet" href="archive/style.css?v=13"></head><body>
 <h1>Список дел</h1>
 <div class="toolbar">
 <input type="search" id="q" placeholder="Поиск по делам и записям…">
@@ -95,17 +95,18 @@ function shifrOf(c){
 }
 
 function render(cases){
-  const cols=['Дело','Название дела','Дата заказа','Примечание'];
+  const cols=['Архив','Фонд','Опись','Дело','Название дела','Дата заказа','Примечание'];
   let h='<div class="table-wrap"><table class="cases" id="cases"><thead><tr>'+
-    cols.map((t,i)=>i===0?`<th data-c="0" class="sorth" title="Сортировать">${t}</th>`:`<th>${t}</th>`).join('')+'</tr></thead><tbody>';
+    cols.map((t,i)=>i<4?`<th data-c="shifr"${i===0?' class="sorth"':''} title="Сортировать по полному шифру (архив фонд-опись-дело)">${t}</th>`:`<th>${t}</th>`).join('')+'</tr></thead><tbody>';
   cases.forEach((c,idx)=>{
-    const vals=[shifrOf(c),c.title,c.ordered,c.note].map(v=>v==null?'':String(v));
-    const self=vals.join(' ').toLowerCase();
+    const shifr=shifrOf(c);
+    const vals=[c.archive,c.fund,c.opis,c.delo,c.title,c.ordered,c.note].map(v=>v==null?'':String(v));
+    const self=[shifr,...vals].join(' ').toLowerCase();
     const cont=contentText(c.content).toLowerCase();
     const has=!!c.content;
-    h+=`<tr class="case ${has?'has':'nodata'}" data-o="${idx}" data-open="" data-self="${esc(self)}" data-content="${esc(cont)}">`+
-       vals.map((v,i)=>`<td data-v="${esc(v)}"${i===0?' class="shifr"':''}>${esc(v)}</td>`).join('')+'</tr>';
-    if(has) h+=`<tr class="dets" style="display:none"><td colspan="4">${contentHTML(c.content)}</td></tr>`;
+    h+=`<tr class="case ${has?'has':'nodata'}" data-o="${idx}" data-open="" data-shifr="${esc(shifr)}" data-self="${esc(self)}" data-content="${esc(cont)}">`+
+       vals.map((v,i)=>`<td data-v="${esc(v)}">${esc(v)}</td>`).join('')+'</tr>';
+    if(has) h+=`<tr class="dets" style="display:none"><td colspan="7">${contentHTML(c.content)}</td></tr>`;
   });
   h+='</tbody></table></div>';
   document.getElementById('app').innerHTML=h;
@@ -156,23 +157,23 @@ function refresh(){
 
 function sortMain(th){
   const table=document.getElementById('cases'); const tb=table.querySelector('tbody');
-  const i=+th.dataset.c;
   const groups=[...tb.querySelectorAll('tr.case')].map(tr=>({
     tr, dets:(tr.nextElementSibling && tr.nextElementSibling.classList.contains('dets'))?tr.nextElementSibling:null
   }));
-  const same=(table.dataset.dirKey===String(i));
+  const same=(table.dataset.dirKey==='shifr');
   const dir=(same && table.dataset.dir==='asc')?-1:1;
   groups.sort((a,b)=>{
-    const x=a.tr.cells[i].dataset.v||'', y=b.tr.cells[i].dataset.v||'';
+    const x=a.tr.dataset.shifr||'', y=b.tr.dataset.shifr||'';
     if(x===''&&y==='') return 0;
     if(x==='') return 1;
     if(y==='') return -1;
     return dir*cmpText(x,y);
   });
   groups.forEach(g=>{tb.appendChild(g.tr); if(g.dets) tb.appendChild(g.dets);});
-  table.dataset.dir=(dir===1)?'asc':'desc'; table.dataset.dirKey=String(i);
-  table.querySelectorAll('thead th').forEach(t=>t.classList.remove('asc','desc'));
-  th.classList.add(table.dataset.dir);
+  table.dataset.dir=(dir===1)?'asc':'desc'; table.dataset.dirKey='shifr';
+  const heads=table.querySelectorAll(':scope > thead > tr > th.sorth');
+  heads.forEach(t=>t.classList.remove('asc','desc'));
+  heads.forEach(t=>t.classList.add(table.dataset.dir));
 }
 
 function sortNested(th){
@@ -204,7 +205,7 @@ function resetSorts(){
     groups.sort((a,b)=>a.o-b.o);
     groups.forEach(g=>{tb.appendChild(g.tr); if(g.dets) tb.appendChild(g.dets);});
     delete table.dataset.dir; delete table.dataset.dirKey;
-    table.querySelectorAll('thead th').forEach(t=>t.classList.remove('asc','desc'));
+    table.querySelectorAll(':scope > thead > tr > th.sorth').forEach(t=>t.classList.remove('asc','desc'));
   }
   document.querySelectorAll('table.data.sortable').forEach(t=>{
     const tb=t.querySelector('tbody');
@@ -217,9 +218,9 @@ function resetSorts(){
 function bind(){
   const app=document.getElementById('app');
   app.addEventListener('click',e=>{
-    const nth=e.target.closest('th.sorth');
-    if(nth && nth.closest('table.data')){ sortNested(nth); return; }
-    const mth=e.target.closest('#cases thead th.sorth');
+    const nth=e.target.closest('table.data th.sorth');
+    if(nth){ sortNested(nth); return; }
+    const mth=e.target.closest('#cases > thead > tr > th[data-c]');
     if(mth){ sortMain(mth); return; }
     const tr=e.target.closest('tr.case');
     if(tr && tr.classList.contains('has')){

@@ -85,20 +85,18 @@ table.cases > thead > tr > th{
   white-space:nowrap;
   font-weight:600;
 }
-table.cases > thead > tr > th:nth-child(1){width:170px}
-table.cases > thead > tr > th:nth-child(3){width:110px}
-table.cases > thead > tr > th:nth-child(4){width:230px}
-table.cases td.shifr{white-space:nowrap}
+table.cases > thead > tr > th:nth-child(6){width:110px}
+table.cases > thead > tr > th:nth-child(7){width:230px}
 table.cases tbody tr:last-child td{border-bottom:none}
 
 /* Строка дела: раскрываемая / без содержимого */
 tr.case td{transition:background .1s}
-tr.case.has{cursor:pointer;font-weight:600;color:#1a202c}
+tr.case.has{cursor:pointer;font-weight:700;color:#1a202c}
 tr.case.nodata{color:#5a6472}
 tr.case.has:hover td{background:#eef4fb}
-tr.case.has>td:nth-child(2)::before{content:'▸ ';color:#8a94a3;font-weight:400}
-tr.case.has.open>td:nth-child(2)::before{content:'▾ ';color:var(--accent)}
-tr.case.has>td:nth-child(4){font-weight:400;color:#5a6472}
+tr.case.has>td:nth-child(5)::before{content:'▸ ';color:#8a94a3;font-weight:400}
+tr.case.has.open>td:nth-child(5)::before{content:'▾ ';color:var(--accent)}
+tr.case.has>td:nth-child(7){font-weight:400;color:#5a6472}
 
 /* Строка раскрытого содержимого */
 tr.dets td{
@@ -140,6 +138,8 @@ th.sorth{cursor:pointer;user-select:none}
 th.sorth::after{content:' ↕';opacity:.4;font-size:11px;margin-left:3px}
 th.sorth.asc::after{content:' ▲';opacity:1;color:var(--accent)}
 th.sorth.desc::after{content:' ▼';opacity:1;color:var(--accent)}
+table.cases > thead > tr > th[data-c]{cursor:pointer;user-select:none}
+table.cases > thead > tr > th[data-c]:hover{color:var(--accent)}
 
 /* Текстовое содержимое дела */
 .text{font-size:14px;line-height:1.5}
