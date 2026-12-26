@@ -95,9 +95,9 @@ function shifrOf(c){
 }
 
 function render(cases){
-  const cols=['Шифр','Название дела','Дата заказа','Примечание'];
+  const cols=['Дело','Название дела','Дата заказа','Примечание'];
   let h='<div class="table-wrap"><table class="cases" id="cases"><thead><tr>'+
-    cols.map((t,i)=>i===0?`<th data-c="0" class="sorth" title="Сортировать по полному шифру">${t}</th>`:`<th>${t}</th>`).join('')+'</tr></thead><tbody>';
+    cols.map((t,i)=>i===0?`<th data-c="0" class="sorth" title="Сортировать">${t}</th>`:`<th>${t}</th>`).join('')+'</tr></thead><tbody>';
   cases.forEach((c,idx)=>{
     const vals=[shifrOf(c),c.title,c.ordered,c.note].map(v=>v==null?'':String(v));
     const self=vals.join(' ').toLowerCase();

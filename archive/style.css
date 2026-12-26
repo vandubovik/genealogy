@@ -93,7 +93,7 @@ table.cases tbody tr:last-child td{border-bottom:none}
 
 /* Строка дела: раскрываемая / без содержимого */
 tr.case td{transition:background .1s}
-tr.case.has{cursor:pointer;font-weight:700;color:#1a202c}
+tr.case.has{cursor:pointer;font-weight:600;color:#1a202c}
 tr.case.nodata{color:#5a6472}
 tr.case.has:hover td{background:#eef4fb}
 tr.case.has>td:nth-child(2)::before{content:'▸ ';color:#8a94a3;font-weight:400}
